@@ -41,6 +41,9 @@ const CONVEYOR_SPEED_MPS = 2.6; // visual conveyor speed in world meters/sec at 
 const VEHICLE_SPACING = 12.8;   // evenly spaced vehicles across full ~93.7m loop
 const PRODUCTION_TARGET = 50;
 const IDEAL_CYCLE_SECONDS = VEHICLE_SPACING / CONVEYOR_SPEED_MPS; // ~4.9s per car at 1x
+const REWORK_TRANSFER_SPEED = 3.8; // m/s linear transfer on rework spur
+const REWORK_LANE_ENTRY_MARGIN_Z = 2.2; // distance north of main lane where exiting car enters clearance envelope
+const REWORK_MERGE_CLEARANCE = 4.9; // min center-to-center spacing (car length 3.2m => >=1.7m bumper gap)
 
 interface ActiveVehicle {
   model: VehicleModel;
@@ -50,7 +53,7 @@ interface ActiveVehicle {
   zoneId: ZoneId;
   inspected: boolean;
   needsRework: boolean;
-  reworkStage: 'none' | 'entering' | 'repairing' | 'exiting' | 'done';
+  reworkStage: 'none' | 'entering' | 'repairing' | 'waiting' | 'exiting' | 'done';
   reworkTimer: number;
 }
 
@@ -616,6 +619,27 @@ export class FactoryScene {
 
   // ---- Simulation Tick ----
 
+  // Predict whether merging from the rework bay back onto the main line is collision-free
+  private isMainLineClearForMerge(vehicle: ActiveVehicle): boolean {
+    const mergeDist = STATION_DIST.diverter;
+    const travelDist = Math.max(0, LANE_BOTTOM_Z - REWORK_BAY_POS.z);
+    const tEnter = Math.max(0, (travelDist - REWORK_LANE_ENTRY_MARGIN_Z) / REWORK_TRANSFER_SPEED);
+    const tMerge = travelDist / REWORK_TRANSFER_SPEED;
+
+    for (const other of this.activeVehicles) {
+      if (other === vehicle) continue;
+      if (other.reworkStage === 'exiting') return false;
+      if (other.reworkStage !== 'none' && other.reworkStage !== 'done') continue;
+
+      const dAtEnter = other.distance + CONVEYOR_SPEED_MPS * tEnter;
+      const dAtMerge = other.distance + CONVEYOR_SPEED_MPS * tMerge;
+      if (dAtMerge >= mergeDist - REWORK_MERGE_CLEARANCE && dAtEnter <= mergeDist + REWORK_MERGE_CLEARANCE) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   private stepSimulation(dtSim: number): void {
     this.simTime += dtSim;
     this.operatingSeconds += dtSim;
@@ -650,13 +674,16 @@ export class FactoryScene {
     for (const v of this.activeVehicles) {
       // Handle rework spur branch routing in Zone 5
       if (v.reworkStage === 'entering') {
-        v.model.group.position.z = THREE.MathUtils.lerp(v.model.group.position.z, REWORK_BAY_POS.z, Math.min(1, dtSim * 2.2));
+        const nextZ = v.model.group.position.z - REWORK_TRANSFER_SPEED * dtSim;
         v.model.group.position.x = REWORK_BAY_POS.x;
         v.model.group.rotation.y = Math.PI / 2;
         v.state = ProductionState.REWORK;
-        if (Math.abs(v.model.group.position.z - REWORK_BAY_POS.z) < 0.12) {
+        if (nextZ <= REWORK_BAY_POS.z) {
+          v.model.group.position.z = REWORK_BAY_POS.z;
           v.reworkStage = 'repairing';
           v.reworkTimer = 2.6;
+        } else {
+          v.model.group.position.z = nextZ;
         }
         v.model.applyStage(v.state, v.paintBlend, false);
         continue;
@@ -666,18 +693,31 @@ export class FactoryScene {
         v.reworkTimer -= dtSim;
         v.state = ProductionState.REWORK;
         if (v.reworkTimer <= 0) {
-          v.reworkStage = 'exiting';
+          v.reworkStage = 'waiting';
           this.reworkedCount++;
         }
         v.model.applyStage(v.state, v.paintBlend, false);
         continue;
       }
 
+      if (v.reworkStage === 'waiting') {
+        v.model.group.position.set(REWORK_BAY_POS.x, CONVEYOR_Y, REWORK_BAY_POS.z);
+        v.model.group.rotation.y = Math.PI;
+        v.state = ProductionState.REWORK;
+        if (this.isMainLineClearForMerge(v)) {
+          v.reworkStage = 'exiting';
+        }
+        v.model.applyStage(v.state, v.paintBlend, false);
+        continue;
+      }
+
       if (v.reworkStage === 'exiting') {
-        v.model.group.position.z = THREE.MathUtils.lerp(v.model.group.position.z, LANE_BOTTOM_Z, Math.min(1, dtSim * 2.2));
+        const nextZ = v.model.group.position.z + REWORK_TRANSFER_SPEED * dtSim;
         v.model.group.position.x = REWORK_BAY_POS.x;
         v.model.group.rotation.y = Math.PI;
-        if (Math.abs(v.model.group.position.z - LANE_BOTTOM_Z) < 0.15) {
+        if (nextZ >= LANE_BOTTOM_Z) {
+          v.model.group.position.z = LANE_BOTTOM_Z;
+          v.distance = STATION_DIST.diverter;
           v.reworkStage = 'done';
           v.needsRework = false;
           this.lastInspectionResult = {
@@ -685,6 +725,8 @@ export class FactoryScene {
             result: 'PASS',
             timestamp: Date.now(),
           };
+        } else {
+          v.model.group.position.z = nextZ;
         }
         v.model.applyStage(ProductionState.QUALITY_INSPECTION, v.paintBlend, false);
         continue;
