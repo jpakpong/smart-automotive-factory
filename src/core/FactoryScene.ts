@@ -164,7 +164,7 @@ export class FactoryScene {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 0.84;
     this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(width, height);
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
@@ -174,22 +174,23 @@ export class FactoryScene {
     this.renderer.domElement.style.height = '100%';
     container.appendChild(this.renderer.domElement);
 
-    // Scene + horizon-matched atmospheric fog
+    // Scene + horizon-matched muted industrial slate fog
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0xdde3ea);
-    this.scene.fog = new THREE.Fog(0xdde3ea, 88, 175);
+    this.scene.background = new THREE.Color(0xb4bec9);
+    this.scene.fog = new THREE.Fog(0xb4bec9, 86, 170);
 
-    // Procedural studio environment reflections (required for metallic robots & clearcoat EV paint)
+    // Procedural studio environment reflections attenuated for grounded lighting
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environmentIntensity = 0.48;
     pmrem.dispose();
 
-    // Warm/cool 3-point lighting rig (1 shadow caster for crisp performance)
-    const hemi = new THREE.HemisphereLight(0xd9e8f8, 0x8b95a1, 0.95);
+    // Balanced, subdued 3-point lighting rig (1 shadow caster for crisp shadows)
+    const hemi = new THREE.HemisphereLight(0xbccbdc, 0x4b5563, 0.52);
     hemi.position.set(0, 45, 0);
     this.scene.add(hemi);
 
-    const key = new THREE.DirectionalLight(0xfff4e2, 2.0);
+    const key = new THREE.DirectionalLight(0xffeed9, 1.28);
     key.position.set(28, 42, 26);
     key.castShadow = !this.isSoftwareGl;
     key.shadow.mapSize.set(2048, 2048);
@@ -203,7 +204,7 @@ export class FactoryScene {
     key.shadow.normalBias = 0.02;
     this.scene.add(key);
 
-    const rim = new THREE.DirectionalLight(0xbcd6f5, 0.65);
+    const rim = new THREE.DirectionalLight(0x9fb8d4, 0.36);
     rim.position.set(-30, 22, -26);
     this.scene.add(rim);
 

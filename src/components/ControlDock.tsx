@@ -2,10 +2,12 @@ import {
   Camera,
   ChevronDown,
   ChevronUp,
+  Expand,
   Maximize2,
   Pause,
   Play,
   RotateCcw,
+  Shrink,
 } from 'lucide-react';
 import { CameraPreset, SimulationMode } from '../types/factory';
 
@@ -20,6 +22,8 @@ interface ControlDockProps {
   onRestart: () => void;
   onSpeedChange: (speed: number) => void;
   onCameraPreset: (preset: CameraPreset) => void;
+  isFullscreen: boolean;
+  onToggleFullscreen: () => void;
 }
 
 const SPEEDS = [0.5, 1, 2];
@@ -35,6 +39,8 @@ export function ControlDock({
   onRestart,
   onSpeedChange,
   onCameraPreset,
+  isFullscreen,
+  onToggleFullscreen,
 }: ControlDockProps) {
   const isRunning = mode === SimulationMode.RUNNING;
   const isPaused = mode === SimulationMode.PAUSED;
@@ -170,6 +176,34 @@ export function ControlDock({
             3D
           </button>
         </div>
+
+        <div aria-hidden="true" className="hidden h-5 w-px bg-slate-200 sm:block" />
+
+        {/* Display fullscreen toggle */}
+        <button
+          type="button"
+          onClick={onToggleFullscreen}
+          title={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+          aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+          aria-pressed={isFullscreen}
+          className={`inline-flex min-h-[34px] items-center gap-1 rounded-md border px-2.5 py-1.5 text-xs font-medium cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-sky-600 ${
+            isFullscreen
+              ? 'border-sky-300 bg-sky-50 text-sky-900 hover:bg-sky-100'
+              : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-200'
+          }`}
+        >
+          {isFullscreen ? (
+            <>
+              <Shrink className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Exit Full</span>
+            </>
+          ) : (
+            <>
+              <Expand className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Fullscreen</span>
+            </>
+          )}
+        </button>
       </div>
     </div>
   );

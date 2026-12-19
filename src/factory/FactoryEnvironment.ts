@@ -75,16 +75,107 @@ export function buildFactoryEnvironment(
     group.add(m);
   }
 
-  // Painted zone boundary outlines & stenciled floor labels
+  // ---- Color-Coded Seamless Epoxy Floor Zones ----
+  // Base slab = Light Grey epoxy ("Main production")
+  const addEpoxyRect = (
+    x1: number,
+    z1: number,
+    x2: number,
+    z2: number,
+    mat: THREE.Material,
+    borderColor: number,
+    borderWidth = 0.09,
+    yLevel = 0.008,
+  ) => {
+    const w = Math.abs(x2 - x1);
+    const d = Math.abs(z2 - z1);
+    const cx = (x1 + x2) / 2;
+    const cz = (z1 + z2) / 2;
+    const pg = new THREE.PlaneGeometry(w, d);
+    const mesh = new THREE.Mesh(pg, mat);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(cx, yLevel, cz);
+    mesh.receiveShadow = true;
+    group.add(mesh);
+    disposables.push(pg);
+
+    // Crisp painted epoxy border line around each safety zone
+    const bMat = new THREE.MeshBasicMaterial({
+      color: borderColor,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    });
+    const bh = new THREE.PlaneGeometry(w, borderWidth);
+    const bv = new THREE.PlaneGeometry(borderWidth, d);
+    disposables.push(bMat, bh, bv);
+    for (const sz of [z1, z2]) {
+      const m = new THREE.Mesh(bh, bMat);
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(cx, yLevel + 0.006, sz);
+      group.add(m);
+    }
+    for (const sx of [x1, x2]) {
+      const m = new THREE.Mesh(bv, bMat);
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(sx, yLevel + 0.006, cz);
+      group.add(m);
+    }
+  };
+
+  // RED EPOXY — Restricted Areas (high-risk robotic press, welding, paint/IR oven, HV cabinets)
+  addEpoxyRect(-20.0, -12.0, -10.8, -4.8, mats.epoxyRestricted, 0xfacc15, 0.11);  // Zone 1 Press & Material Robots
+  addEpoxyRect(-9.8, -12.0, 3.6, -4.8, mats.epoxyRestricted, 0xfacc15, 0.11);     // Zone 2 Spot-Welding Cell
+  addEpoxyRect(4.8, -12.0, 17.0, -4.8, mats.epoxyRestricted, 0xfacc15, 0.11);     // Zone 3 Paint Booth & IR Oven
+  addEpoxyRect(-23.4, -15.4, 17.8, -14.2, mats.epoxyRestricted, 0xf8fafc, 0.07);  // Rear HV Control Cabinets strip
+
+  // BLUE EPOXY — Workstations (collaborative assembly, inspection, rework & dispatch stations)
+  addEpoxyRect(3.8, 4.6, 15.8, 12.2, mats.epoxyWorkstation, 0xf8fafc, 0.09);      // Zone 4 EV Component Workstations
+  addEpoxyRect(-4.6, 5.2, 2.4, 11.8, mats.epoxyWorkstation, 0xf8fafc, 0.09);      // Zone 5 Inspection Tunnel
+  addEpoxyRect(-9.4, 1.0, -5.0, 4.8, mats.epoxyWorkstation, 0xfacc15, 0.09);      // Zone 5 Rework Bay
+  addEpoxyRect(-15.0, 6.0, -11.4, 11.0, mats.epoxyWorkstation, 0xf8fafc, 0.09);   // Zone 6 Dispatch Check
+
+  // BLUE EPOXY — Material Storage (raw steel sheets, battery rack, wheel rack, finished EV bays)
+  addEpoxyRect(-24.0, -10.0, -20.2, -4.2, mats.epoxyStorage, 0xfacc15, 0.09);     // Zone 1 Raw Steel Storage
+  addEpoxyRect(12.8, -1.2, 17.2, 1.6, mats.epoxyStorage, 0xf8fafc, 0.08);         // EV Battery Pack Rack Storage
+  addEpoxyRect(2.8, -1.4, 6.8, 1.0, mats.epoxyStorage, 0xf8fafc, 0.08);           // Wheel & Tire Rack Storage
+  addEpoxyRect(-23.6, 2.6, -15.2, 7.1, mats.epoxyStorage, 0xf8fafc, 0.08);        // Finished EV Storage North
+  addEpoxyRect(-23.6, 9.9, -15.2, 14.4, mats.epoxyStorage, 0xf8fafc, 0.08);       // Finished EV Storage South
+
+  // GREEN EPOXY — Pedestrian Walkways (safe corridors around factory & central spine)
+  addEpoxyRect(-25.8, 14.8, 25.8, 16.2, mats.epoxyWalkway, 0xf8fafc, 0.09);       // Front South Walkway
+  addEpoxyRect(-25.4, -14.0, 24.6, -12.6, mats.epoxyWalkway, 0xf8fafc, 0.09);     // Rear North Walkway
+  addEpoxyRect(-25.8, -12.6, -24.4, 14.8, mats.epoxyWalkway, 0xf8fafc, 0.09);     // West Side Walkway
+  addEpoxyRect(-0.75, -4.2, 0.55, 3.6, mats.epoxyWalkway, 0xf8fafc, 0.08);        // Central Safe Crossing
+
+  // Crisp zebra crosswalk stripes on central green pedestrian crossing ends
+  const zebraMat = new THREE.MeshBasicMaterial({
+    color: 0xf8fafc,
+    polygonOffset: true,
+    polygonOffsetFactor: -3,
+    polygonOffsetUnits: -3,
+  });
+  const zebraGeo = new THREE.PlaneGeometry(0.16, 0.65);
+  disposables.push(zebraMat, zebraGeo);
+  for (const cz of [-3.75, 3.15]) {
+    for (let i = 0; i < 4; i++) {
+      const zBar = new THREE.Mesh(zebraGeo, zebraMat);
+      zBar.rotation.x = -Math.PI / 2;
+      zBar.position.set(-0.55 + i * 0.3, 0.018, cz);
+      group.add(zBar);
+    }
+  }
+
+  // Painted zone boundary labels placed cleanly on clear floor aprons
   const zoneLabelGeo = new THREE.PlaneGeometry(7.2, 1.8);
   disposables.push(zoneLabelGeo);
   const labelPositions: Record<number, [number, number]> = {
-    1: [-17.2, -13.6],
-    2: [-3.2, -13.6],
-    3: [10.8, -13.6],
-    4: [10.8, 14.3],
-    5: [-2.4, 14.3],
-    6: [-18.2, 15.1],
+    1: [-15.8, -4.3],
+    2: [-3.2, -4.3],
+    3: [10.8, -4.3],
+    4: [10.4, 13.4],
+    5: [-2.0, 13.4],
+    6: [-19.4, 15.5],
   };
 
   for (const z of ZONES) {
@@ -95,14 +186,14 @@ export function buildFactoryEnvironment(
       transparent: true,
       depthWrite: false,
       polygonOffset: true,
-      polygonOffsetFactor: -2,
-      polygonOffsetUnits: -2,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -4,
     });
     disposables.push(mat);
     const decal = new THREE.Mesh(zoneLabelGeo, mat);
     decal.rotation.x = -Math.PI / 2;
     const [lx, lz] = labelPositions[z.id];
-    decal.position.set(lx, 0.02, lz);
+    decal.position.set(lx, 0.028, lz);
     group.add(decal);
   }
 

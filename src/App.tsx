@@ -57,6 +57,7 @@ export default function App() {
   const [dashboardOpen, setDashboardOpen] = useState(false);
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [contextLost, setContextLost] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
 
   // Mount Three.js scene exactly once in an isolated ref container
   useEffect(() => {
@@ -88,6 +89,28 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  // Keep fullscreen toggle synced with browser state (e.g. exiting via Esc)
+  useEffect(() => {
+    const onFullscreenChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    onFullscreenChange();
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    return () => document.removeEventListener('fullscreenchange', onFullscreenChange);
+  }, []);
+
+  const handleToggleFullscreen = useCallback(async () => {
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen?.();
+      } else {
+        await document.documentElement.requestFullscreen?.();
+      }
+    } catch {
+      // Fullscreen may be unavailable or restricted in embedded environments
+    }
   }, []);
 
   const handleFocusZone = useCallback((zoneId: ZoneId) => {
@@ -152,6 +175,8 @@ export default function App() {
         onRestart={() => sceneRef.current?.restart()}
         onSpeedChange={(s) => sceneRef.current?.setSpeed(s)}
         onCameraPreset={handlePreset}
+        isFullscreen={isFullscreen}
+        onToggleFullscreen={handleToggleFullscreen}
       />
     </div>
   );

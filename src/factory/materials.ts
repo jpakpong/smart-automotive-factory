@@ -1,7 +1,11 @@
 import * as THREE from 'three';
 
 export interface FactoryMaterials {
-  floor: THREE.MeshStandardMaterial;
+  floor: THREE.MeshPhysicalMaterial;
+  epoxyWalkway: THREE.MeshPhysicalMaterial;
+  epoxyWorkstation: THREE.MeshPhysicalMaterial;
+  epoxyStorage: THREE.MeshPhysicalMaterial;
+  epoxyRestricted: THREE.MeshPhysicalMaterial;
   floorEdge: THREE.MeshStandardMaterial;
   outerGround: THREE.MeshStandardMaterial;
   steel: THREE.MeshStandardMaterial;
@@ -47,50 +51,72 @@ function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingCo
   return [c, ctx];
 }
 
-function createFloorTexture(maxAnisotropy: number): THREE.CanvasTexture {
+function createEpoxyFlakeTexture(
+  baseHex: string,
+  flakeLight: string,
+  flakeDark: string,
+  maxAnisotropy: number,
+  repeatX: number,
+  repeatY: number,
+): THREE.CanvasTexture {
   const [c, ctx] = makeCanvas(512, 512);
-  ctx.fillStyle = '#cfd5dc';
+  ctx.fillStyle = baseHex;
   ctx.fillRect(0, 0, 512, 512);
 
-  // Subtle tile variation
-  const tile = 128;
-  for (let y = 0; y < 512; y += tile) {
-    for (let x = 0; x < 512; x += tile) {
-      const shade = 203 + (((x / tile + y / tile) % 2) * 5 - 2);
-      ctx.fillStyle = `rgb(${shade}, ${shade + 5}, ${shade + 11})`;
-      ctx.fillRect(x + 2, y + 2, tile - 4, tile - 4);
-    }
+  // Subtle seamless self-leveling poured epoxy tonal swirl
+  for (let i = 0; i < 42; i++) {
+    const cx = Math.random() * 512;
+    const cy = Math.random() * 512;
+    const rad = 36 + Math.random() * 88;
+    const bright = Math.random() > 0.5;
+    const grad = ctx.createRadialGradient(cx, cy, 6, cx, cy, rad);
+    grad.addColorStop(0, bright ? 'rgba(255,255,255,0.045)' : 'rgba(15,23,42,0.05)');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
   }
 
-  // Faint concrete micro-speckle
-  for (let i = 0; i < 2400; i++) {
+  // Fine industrial anti-slip vinyl epoxy micro-flakes
+  for (let i = 0; i < 3200; i++) {
     const x = Math.random() * 512;
     const y = Math.random() * 512;
-    const v = Math.random() > 0.5 ? 255 : 90;
-    ctx.fillStyle = `rgba(${v},${v},${v},0.035)`;
-    ctx.fillRect(x, y, 2, 2);
-  }
-
-  // Tile grout lines
-  ctx.strokeStyle = 'rgba(71, 85, 105, 0.25)';
-  ctx.lineWidth = 3;
-  for (let i = 0; i <= 512; i += tile) {
-    ctx.beginPath();
-    ctx.moveTo(i, 0);
-    ctx.lineTo(i, 512);
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.moveTo(0, i);
-    ctx.lineTo(512, i);
-    ctx.stroke();
+    const s = Math.random() > 0.8 ? 2 : 1;
+    ctx.fillStyle = Math.random() > 0.45 ? flakeLight : flakeDark;
+    ctx.fillRect(x, y, s, s);
   }
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(13.5, 8.5);
+  tex.repeat.set(repeatX, repeatY);
+  tex.anisotropy = maxAnisotropy;
+  return tex;
+}
+
+function createFloorRoughnessTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(512, 512);
+  // Seamless poured epoxy satin-gloss base (~0.32–0.44 roughness)
+  ctx.fillStyle = 'rgb(98, 98, 98)';
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Subtle realistic traffic wear sheen variation
+  for (let i = 0; i < 48; i++) {
+    const cx = Math.random() * 512;
+    const cy = Math.random() * 512;
+    const rad = 28 + Math.random() * 76;
+    const val = Math.random() > 0.5 ? 78 : 132;
+    const grad = ctx.createRadialGradient(cx, cy, 4, cx, cy, rad);
+    grad.addColorStop(0, `rgba(${val},${val},${val},0.35)`);
+    grad.addColorStop(1, 'rgba(98,98,98,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(8, 5);
   tex.anisotropy = maxAnisotropy;
   return tex;
 }
@@ -209,19 +235,19 @@ export function createZoneDecalTexture(
   const [c, ctx] = makeCanvas(512, 128);
   ctx.clearRect(0, 0, 512, 128);
 
-  // Subtle floor stencil band
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.08)';
+  // Crisp light stencil band for high readability over medium-grey concrete
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.34)';
   ctx.fillRect(8, 16, 496, 96);
 
   ctx.fillStyle = accentColor;
   ctx.fillRect(8, 16, 18, 96);
 
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
-  ctx.font = '700 34px Barlow, system-ui, sans-serif';
+  ctx.fillStyle = 'rgba(241, 245, 249, 0.88)';
+  ctx.font = '700 32px Barlow, system-ui, sans-serif';
   ctx.textBaseline = 'middle';
-  ctx.fillText(zoneNumber, 44, 48);
+  ctx.fillText(zoneNumber, 44, 46);
 
-  ctx.fillStyle = 'rgba(30, 41, 59, 0.85)';
+  ctx.fillStyle = 'rgba(248, 250, 252, 0.96)';
   ctx.font = '600 40px Barlow, system-ui, sans-serif';
   ctx.fillText(title, 44, 84);
 
@@ -244,26 +270,56 @@ export function createContactShadowTexture(): THREE.CanvasTexture {
 }
 
 export function createFactoryMaterials(maxAnisotropy: number, isSoftwareGl: boolean): FactoryMaterials {
-  const floorTex = createFloorTexture(maxAnisotropy);
+  // Seamless poured industrial epoxy textures (light grey, green, blue, red)
+  const floorTex = createEpoxyFlakeTexture('#9ca6b2', 'rgba(241,245,249,0.16)', 'rgba(51,65,85,0.14)', maxAnisotropy, 9, 5.7);
+  const walkwayTex = createEpoxyFlakeTexture('#2b7a51', 'rgba(187,247,208,0.12)', 'rgba(20,83,45,0.18)', maxAnisotropy, 4, 1);
+  const workBlueTex = createEpoxyFlakeTexture('#2563a1', 'rgba(191,219,254,0.12)', 'rgba(23,37,84,0.18)', maxAnisotropy, 3, 2);
+  const storageBlueTex = createEpoxyFlakeTexture('#1f5a96', 'rgba(191,219,254,0.13)', 'rgba(23,37,84,0.18)', maxAnisotropy, 3, 2);
+  const restrictedRedTex = createEpoxyFlakeTexture('#9e2b2b', 'rgba(254,202,202,0.11)', 'rgba(69,10,10,0.2)', maxAnisotropy, 4, 2);
+
+  const floorRoughTex = createFloorRoughnessTexture(maxAnisotropy);
   const beltTex = createBeltTexture(maxAnisotropy);
   const hazardTex = createHazardTexture(maxAnisotropy);
   const cabinetFaceTex = createCabinetFaceTexture(maxAnisotropy);
 
-  const textures: THREE.Texture[] = [floorTex, beltTex, hazardTex, cabinetFaceTex];
+  const textures: THREE.Texture[] = [
+    floorTex, walkwayTex, workBlueTex, storageBlueTex, restrictedRedTex,
+    floorRoughTex, beltTex, hazardTex, cabinetFaceTex,
+  ];
+
+  const makeEpoxyMat = (map: THREE.CanvasTexture, offset = -1) =>
+    new THREE.MeshPhysicalMaterial({
+      map,
+      roughnessMap: floorRoughTex,
+      roughness: 0.42,
+      metalness: 0.04,
+      clearcoat: isSoftwareGl ? 0.25 : 0.46,
+      clearcoatRoughness: 0.28,
+      polygonOffset: true,
+      polygonOffsetFactor: offset,
+      polygonOffsetUnits: offset,
+    });
 
   const materials: FactoryMaterials = {
-    floor: new THREE.MeshStandardMaterial({
+    floor: new THREE.MeshPhysicalMaterial({
       map: floorTex,
-      roughness: 0.78,
-      metalness: 0.08,
+      roughnessMap: floorRoughTex,
+      roughness: 0.44,
+      metalness: 0.04,
+      clearcoat: isSoftwareGl ? 0.25 : 0.45,
+      clearcoatRoughness: 0.28,
     }),
+    epoxyWalkway: makeEpoxyMat(walkwayTex, -1),
+    epoxyWorkstation: makeEpoxyMat(workBlueTex, -1),
+    epoxyStorage: makeEpoxyMat(storageBlueTex, -1),
+    epoxyRestricted: makeEpoxyMat(restrictedRedTex, -1),
     floorEdge: new THREE.MeshStandardMaterial({
-      color: 0x64748b,
-      roughness: 0.7,
-      metalness: 0.25,
+      color: 0x475569,
+      roughness: 0.78,
+      metalness: 0.2,
     }),
     outerGround: new THREE.MeshStandardMaterial({
-      color: 0xd3dbe3,
+      color: 0x9aa4b0,
       roughness: 0.96,
       metalness: 0.0,
     }),
